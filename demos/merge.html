@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엑셀(CSV) 파일 합치기 (예시)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#f3f5f9;--ink:#1f2328;--sub:#5b6168;--line:#dde2ec;--accent:#3d5a99}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);word-break:keep-all}
+.note{background:var(--ink);color:#dfe3ee;font-size:13px;text-align:center;padding:8px}
+.note a{color:#fff}
+.wrap{max-width:900px;margin:0 auto;padding:36px 20px 60px}
+h1{font-size:28px;letter-spacing:-.02em}
+.sub{color:var(--sub);margin:6px 0 24px}
+.drop{border:2px dashed #b7c0d8;border-radius:18px;background:#fff;padding:40px 20px;text-align:center;cursor:pointer;transition:background .2s,border-color .2s}
+.drop.over{background:#eef1f8;border-color:var(--accent)}
+.drop b{display:block;font-size:18px;margin-bottom:6px}
+.drop span{color:var(--sub);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.btn{border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn.main{background:var(--ink);color:#fff}
+.btn.ghost{background:#fff;border:1px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.files{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:14px}
+.chip small{color:var(--sub);margin-left:4px}
+.opt{font-size:14px;color:var(--sub);display:flex;gap:6px;align-items:center}
+.result{margin-top:26px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;display:none}
+.result h2{font-size:18px;margin-bottom:6px}
+.result p{color:var(--sub);font-size:14px;margin-bottom:12px}
+.scroll{overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;font-size:13px;min-width:100%}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:#f6f7fa;position:sticky;top:0}
+.err{color:#a3433a;font-size:14px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="note">예시 작업입니다. <a href="../index.html">← itg 작업실로 돌아가기</a></div>
+<div class="wrap">
+  <h1>엑셀(CSV) 파일 합치기</h1>
+  <p class="sub">매달 받는 표 파일을 하나씩 복사해 붙이고 계셨다면, 이제 끌어다 놓기만 하세요. 열 순서가 달라도 제목을 보고 맞춰 합쳐요. 파일은 인터넷으로 올라가지 않고 이 컴퓨터 안에서만 처리돼요.</p>
+  <label class="drop" id="drop" for="file">
+    <b>CSV 파일을 여기에 끌어다 놓으세요</b>
+    <span>또는 눌러서 고르기 · 여러 개 한 번에 가능 · 엑셀에서 'CSV로 저장'한 파일</span>
+    <input id="file" type="file" accept=".csv,text/csv" multiple hidden>
+  </label>
+  <div class="row">
+    <button class="btn ghost" id="sample">예시 파일로 해 보기</button>
+    <label class="opt"><input type="checkbox" id="src" checked> '원본 파일' 열 넣기</label>
+  </div>
+  <div class="files" id="files"></div>
+  <div class="err" id="err"></div>
+  <div class="result" id="result">
+    <h2 id="rtitle"></h2>
+    <p>미리보기는 처음 20줄만 보여요. 받은 파일은 엑셀에서 바로 열려요.</p>
+    <div class="scroll"><table id="table"></table></div>
+    <div class="row"><button class="btn main" id="down">합친 파일 받기</button></div>
+  </div>
+</div>
+<script>
+let tables=[];let merged=null;
+const $=id=>document.getElementById(id);
+function decode(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('euc-kr').decode(buf)}}
+function parseCSV(text){
+  text=text.replace(/^﻿/,'');const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c=='"'){if(text[i+1]=='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c=='"')q=true;else if(c==','){row.push(cell);cell=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&text[i+1]=='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}
+    else cell+=c}
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}
+  return rows.filter(r=>r.some(v=>v.trim()!==''));
+}
+const esc=v=>/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+const html=v=>String(v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function addTable(name,text){const rows=parseCSV(text);if(rows.length<1)throw new Error(name+': 내용이 없어요');tables.push({name,head:rows[0].map(h=>h.trim()),rows:rows.slice(1)})}
+function merge(){
+  $('err').textContent='';
+  $('files').innerHTML=tables.map(t=>`<span class="chip">${html(t.name)}<small>${t.rows.length}줄</small></span>`).join('');
+  if(!tables.length){$('result').style.display='none';return}
+  const withSrc=$('src').checked;const head=[];
+  tables.forEach(t=>t.head.forEach(h=>{if(h&&!head.includes(h))head.push(h)}));
+  const out=[withSrc?['원본 파일',...head]:head.slice()];
+  tables.forEach(t=>t.rows.forEach(r=>{const line=head.map(h=>{const i=t.head.indexOf(h);return i<0?'':(r[i]??'')});out.push(withSrc?[t.name,...line]:line)}));
+  merged=out;
+  $('rtitle').textContent=`${tables.length}개 파일 → ${out.length-1}줄로 합쳤어요`;
+  $('table').innerHTML='<tr>'+out[0].map(h=>`<th>${html(h)}</th>`).join('')+'</tr>'+out.slice(1,21).map(r=>'<tr>'+r.map(v=>`<td>${html(v)}</td>`).join('')+'</tr>').join('');
+  $('result').style.display='block';
+}
+async function handle(files){
+  for(const f of files){try{addTable(f.name,decode(await f.arrayBuffer()))}catch(e){$('err').textContent=e.message}}
+  merge();
+}
+$('file').onchange=e=>handle([...e.target.files]);
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>handle([...e.dataTransfer.files].filter(f=>/\.csv$/i.test(f.name))));
+$('src').onchange=merge;
+$('sample').onclick=()=>{tables=[];
+  addTable('10월_매출.csv','날짜,상품,수량,금액\n2026-10-03,우유 식빵,12,66000\n2026-10-04,소금빵,30,96000\n2026-10-05,무화과 깜파뉴,8,62400');
+  addTable('11월_매출.csv','날짜,상품,금액,수량,메모\n2026-11-02,소금빵,112000,35,주말\n2026-11-03,우유 식빵,71500,13,\n2026-11-09,무화과 깜파뉴,78000,10,선물 포장');
+  merge()};
+$('down').onclick=()=>{if(!merged)return;
+  const csv='﻿'+merged.map(r=>r.map(v=>esc(String(v))).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='합친_파일.csv';a.click();URL.revokeObjectURL(a.href)};
+</script>
+</body>
+</html>
