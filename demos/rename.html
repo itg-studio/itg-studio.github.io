@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>파일 이름 한꺼번에 바꾸기 (예시)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#f6f3fa;--ink:#1f2328;--sub:#5b6168;--line:#e2dcea;--accent:#6a4c93}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);word-break:keep-all}
+.note{background:var(--ink);color:#e9e2f3;font-size:13px;text-align:center;padding:8px}
+.note a{color:#fff}
+.wrap{max-width:900px;margin:0 auto;padding:36px 20px 60px}
+h1{font-size:28px;letter-spacing:-.02em}
+.sub{color:var(--sub);margin:6px 0 22px}
+.box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:16px}
+.pick{display:block;border:2px dashed #cbbfe0;border-radius:14px;padding:26px;text-align:center;cursor:pointer}
+.pick b{display:block;font-size:17px;margin-bottom:4px}
+.pick span{color:var(--sub);font-size:14px}
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+label{font-size:13px;color:var(--sub);font-weight:700;display:block;margin-bottom:4px}
+input[type=text],input[type=number],select{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn.main{background:var(--ink);color:#fff}
+.btn.ghost{background:#fff;border:1px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.scroll{overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:10px;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#faf8fc;position:sticky;top:0}
+td.new{color:var(--accent);font-weight:700}
+td.bad{color:#a3433a;font-weight:700}
+.help{font-size:13px;color:var(--sub);margin-top:12px;line-height:1.6}
+@media (max-width:640px){.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="note">예시 작업입니다. <a href="../index.html">← itg 작업실로 돌아가기</a></div>
+<div class="wrap">
+  <h1>파일 이름 한꺼번에 바꾸기</h1>
+  <p class="sub">사진·서류 수십 개의 이름을 하나씩 바꾸고 계셨다면, 규칙만 정하세요. 바뀔 이름을 먼저 보여 드리고, 윈도우에서 한 번에 바꿔 주는 파일을 만들어 드려요. 파일은 인터넷으로 올라가지 않아요(이름만 읽어요).</p>
+  <div class="box">
+    <label class="pick" for="file"><b>바꿀 파일들을 고르세요</b><span>폴더 안에서 여러 개를 한 번에 선택 (Ctrl+A)</span><input id="file" type="file" multiple hidden></label>
+    <div class="row"><button class="btn ghost" id="sample">예시 파일로 해 보기</button><span id="count" class="help" style="margin:0"></span></div>
+  </div>
+  <div class="box">
+    <div class="rules">
+      <div><label for="prefix">앞에 붙일 말</label><input id="prefix" type="text" placeholder="예: 2026_12_"></div>
+      <div><label for="find">찾을 말</label><input id="find" type="text" placeholder="예: IMG"></div>
+      <div><label for="repl">바꿀 말</label><input id="repl" type="text" placeholder="예: 현장사진"></div>
+      <div><label for="num">번호 붙이기</label><select id="num"><option value="">안 함</option><option value="front">앞에</option><option value="back">뒤에</option><option value="only">이름을 번호로</option></select></div>
+      <div><label for="start">시작 번호</label><input id="start" type="number" value="1" min="0"></div>
+      <div><label for="digits">자릿수</label><select id="digits"><option>1</option><option selected>3</option><option>4</option></select></div>
+    </div>
+    <div class="scroll"><table id="table"><tr><th>지금 이름</th><th>바뀔 이름</th></tr></table></div>
+    <div class="row">
+      <button class="btn main" id="down" disabled>바꾸기 파일 받기 (.bat)</button>
+      <button class="btn ghost" id="undo" disabled>되돌리기 파일 받기</button>
+    </div>
+    <p class="help">쓰는 법: 받은 '이름바꾸기.bat'을 바꿀 파일들이 있는 폴더에 넣고 더블클릭하세요. 마음에 안 들면 '되돌리기.bat'을 같은 폴더에서 실행하면 원래 이름으로 돌아가요. 처음 실행할 때 윈도우 경고가 뜨면 '추가 정보 → 실행'을 누르면 돼요.</p>
+  </div>
+</div>
+<script>
+let names=[];
+const $=id=>document.getElementById(id);
+const BAD=/[\\/:*?"<>|]/;
+function split(n){const i=n.lastIndexOf('.');return i>0?[n.slice(0,i),n.slice(i)]:[n,'']}
+function plan(){
+  const pre=$('prefix').value,find=$('find').value,repl=$('repl').value,mode=$('num').value,st=+$('start').value||0,dg=+$('digits').value;
+  return names.map((n,i)=>{let [b,ext]=split(n);if(find)b=b.split(find).join(repl);
+    const no=String(st+i).padStart(dg,'0');
+    if(mode==='front')b=no+'_'+b;else if(mode==='back')b=b+'_'+no;else if(mode==='only')b=no;
+    return pre+b+ext});
+}
+function render(){
+  const out=plan(),seen=new Set(),dup=new Set();out.forEach(n=>{seen.has(n)?dup.add(n):seen.add(n)});
+  let bad=0;
+  $('table').innerHTML='<tr><th>지금 이름</th><th>바뀔 이름</th></tr>'+names.map((n,i)=>{const o=out[i],err=BAD.test(o)||dup.has(o)||!o.trim();if(err)bad++;
+    return `<tr><td>${esc(n)}</td><td class="${err?'bad':'new'}">${esc(o)}${err?' (겹치거나 쓸 수 없는 글자)':''}</td></tr>`}).join('');
+  $('count').textContent=names.length?`${names.length}개 파일`:'';
+  $('down').disabled=$('undo').disabled=!names.length||bad>0;
+}
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function bat(from,to){
+  const q=s=>s.replace(/%/g,'%%');
+  const lines=['@echo off','chcp 65001 >nul','cd /d "%~dp0"'];
+  from.forEach((f,i)=>{if(f!==to[i])lines.push(`if exist "${q(f)}" ren "${q(f)}" "__itg_tmp_${i}__"`)});
+  from.forEach((f,i)=>{if(f!==to[i])lines.push(`if exist "__itg_tmp_${i}__" ren "__itg_tmp_${i}__" "${q(to[i])}"`)});
+  lines.push('echo 끝났어요.','pause');
+  return lines.join('\r\n')+'\r\n';
+}
+function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$('file').onchange=e=>{names=[...e.target.files].map(f=>f.name).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));render()};
+$('sample').onclick=()=>{names=['IMG_2041.jpg','IMG_2042.jpg','IMG_2043.jpg','IMG_2044.jpg','견적서 최종.pdf'];$('prefix').value='2026_12_';$('find').value='IMG';$('repl').value='현장사진';render()};
+['prefix','find','repl','num','start','digits'].forEach(id=>$(id).addEventListener('input',render));
+$('down').onclick=()=>save('이름바꾸기.bat',bat(names,plan()));
+$('undo').onclick=()=>save('되돌리기.bat',bat(plan(),names));
+render();
+</script>
+</body>
+</html>
